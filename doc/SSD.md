@@ -1251,13 +1251,18 @@ Todos os eventos vão para a trilha de auditoria. A coluna **Notifica** indica o
 | `knowledge_page.moved` | Página movida para outro pai. | antes e depois: `parentId` | — |
 | `knowledge_page.archived` / `.restored` | Página arquivada ou restaurada. | `reason` | — |
 | `role_assignment.revoked` | Papel revogado. | `userId`, `role`, `orgUnitId` | — |
+| `session.login` | Login pelo navegador concluído (#109). | depois: `method` | — |
+| `session.login_failed` | Falha no retorno do login (#109). | depois: `error` (código OAuth2) | — |
+| `session.login_refused` | Login de conta anonimizada recusado (#109). | depois: `reason` | — |
+| `session.logout` | Logout (#109). | — | — |
+| `session.persona_changed` | Troca de persona no modo dev (#109). | antes e depois: `persona` | — |
 | `config.workflow_published` | Nova versão de workflow. | `workflowId`, `versionNumber` | — |
 | `config.template_published` | Nova versão de template. | `templateId`, `versionNumber` | — |
 | `config.gate_changed` | Gate definido, alterado ou removido. | `transitionId`, `gateId` | — |
 
 O conteúdo dos documentos não vai no evento: a trilha guarda a referência à versão, que é imutável.
 
-Eventos de autenticação (login, falha, MFA) ficam registrados no IdP. Trazê-los para a trilha da plataforma é uma pendência.
+Desde a #109, os eventos de sessão `session.*` vão para a trilha, sem unidade (não aparecem na atividade das unidades). As falhas de senha e o MFA continuam registrados no IdP, nos eventos do realm. Token recusado (401) e acesso negado (403) vão só para o log de segurança e para a métrica ([SECURITY, seção 6](SECURITY.md#6-eventos-de-segurança)).
 
 **Implementados em 2026-11-20:** `artifact.created`, `artifact.updated` (só os campos alterados, antes e depois), `artifact.archived`, `artifact.status_changed`, `artifact.transition_blocked` (gravado em transação própria, seção 4.2), `org_unit.created`, `org_unit.updated`, `org_unit.link_added`, `org_unit.link_removed`, `role_assignment.granted` (papéis iniciais da raiz, sem ator: concedidos pelo sistema), `sprint.started`, `sprint.closed` e os `knowledge_page.*` (Proposta 07). O envelope leva também `before` e `after`, que a auditoria registra. Ainda não geram evento: a configuração de quadros e a ordenação (`rank`), que não estão no catálogo; os demais entram com os módulos correspondentes.
 
@@ -1424,7 +1429,7 @@ A tabela `story_rule_ref` não aparece no diagrama do SAD; ela materializa a ref
 - **Segregação de funções:** impedir que o autor de um documento seja o aprovador, e que quem executa a transição seja quem aprova o gate.
 - **Editor de documentos:** a decisão de construir ou adotar pode alterar o formato de blocos da seção 6.
 - **Notificações:** só e-mail ao responsável em quatro eventos; faltam outros destinatários e outros canais. As preferências dos avisos do sino (menção e resposta) existem desde a #15 (`/me/preferences`); as do e-mail entram quando o e-mail tiver tipos que a pessoa possa escolher.
-- **Eventos de autenticação** na trilha da plataforma.
+- ~~**Eventos de autenticação** na trilha da plataforma~~: feitos na #109 (seção 7 e [SECURITY, seção 6](SECURITY.md#6-eventos-de-segurança)).
 - **Campos customizados:** declarados por tipo de artefato e validados na gravação e nos gates desde a #17 (seção 3.3). Campos por unidade, obrigatórios na criação e com regras de exibição ficam para o Customization Engine.
 - **Limites operacionais:** tamanho máximo de anexo (decidido: 10 MB, configurável, #13); retenção da outbox decidida na #8 (7 dias depois da entrega, só os entregues, `aquaqe.events.retention-days`); limites de taxa da API pendentes (#111).
 - **Internacionalização:** os nomes de status e as mensagens de regra estão em português; não há mecanismo de tradução.

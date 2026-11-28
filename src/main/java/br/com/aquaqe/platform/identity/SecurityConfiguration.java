@@ -13,8 +13,12 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.AccessDeniedHandlerImpl;
+import org.springframework.security.web.authentication.logout.LogoutFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
@@ -23,6 +27,7 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import br.com.aquaqe.platform.shared.SecurityLog;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -45,36 +50,44 @@ class SecurityConfiguration {
 	 */
 	@Bean
 	@ConditionalOnProperty(name = "aquaqe.auth.mode", havingValue = "dev-persona")
-	SecurityFilterChain devPersonaSecurityFilterChain(HttpSecurity http, AuthProperties auth) throws Exception {
+	SecurityFilterChain devPersonaSecurityFilterChain(HttpSecurity http, AuthProperties auth, SessionEvents sessions,
+			SecurityLog security) throws Exception {
 		http
-			.addFilterBefore(new DevPersonaFilter(auth), AnonymousAuthenticationFilter.class)
+			// Antes do logout, para o logout saber quem sai (#109).
+			.addFilterBefore(new DevPersonaFilter(auth), LogoutFilter.class)
 			.authorizeHttpRequests(requests -> requests
 				.requestMatchers(PUBLIC_PATHS).permitAll()
 				.anyRequest().authenticated())
 			.csrf(csrf -> csrf.spa())
 			.headers(SecurityConfiguration::securityHeaders)
-			.logout(logout -> logout.logoutSuccessHandler(redirectTo((request, authentication) -> "/")));
+			.exceptionHandling(exceptions -> exceptions.accessDeniedHandler(accessDenied(security)))
+			.logout(logout -> logout.addLogoutHandler(sessions.logoutHandler())
+				.logoutSuccessHandler(redirectTo((request, authentication) -> "/")));
 		return http.build();
 	}
 
 	@Bean
 	@ConditionalOnProperty(name = "aquaqe.auth.mode", havingValue = "oidc", matchIfMissing = true)
-	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthProperties auth) throws Exception {
+	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthProperties auth, SessionEvents sessions,
+			SecurityLog security) throws Exception {
 		http
 			.authorizeHttpRequests(requests -> requests
 				.requestMatchers(PUBLIC_PATHS).permitAll()
 				.anyRequest().authenticated())
 			// Depois do login, o usuário vai para Meu trabalho; a raiz é a landing pública do SPA.
-			.oauth2Login(login -> login.defaultSuccessUrl("/home", true))
-			.oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults()))
-			.exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
+			.oauth2Login(login -> login.defaultSuccessUrl("/home", true).failureHandler(sessions.loginFailureHandler()))
+			.oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults())
+				.authenticationEntryPoint(tokenRejected(security)))
+			.exceptionHandling(exceptions -> exceptions.accessDeniedHandler(accessDenied(security))
+				.defaultAuthenticationEntryPointFor(
 				new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
 				PathPatternRequestMatcher.withDefaults().matcher("/api/**")))
 			.csrf(csrf -> csrf
 				.spa()
 				.ignoringRequestMatchers(request -> request.getHeader("Authorization") != null))
 			.headers(SecurityConfiguration::securityHeaders)
-			.logout(logout -> logout.logoutSuccessHandler(keycloakLogout(auth)));
+			.logout(logout -> logout.addLogoutHandler(sessions.logoutHandler())
+				.logoutSuccessHandler(keycloakLogout(auth)));
 		return http.build();
 	}
 
@@ -93,6 +106,26 @@ class SecurityConfiguration {
 			.frameOptions(frame -> frame.deny())
 			.addHeaderWriter(new StaticHeadersWriter("Permissions-Policy",
 				"camera=(), microphone=(), geolocation=(), payment=()"));
+	}
+
+	/** Token Bearer recusado (inválido, expirado): log de segurança e métrica, sem trilha (#109); responde 401. */
+	private static AuthenticationEntryPoint tokenRejected(SecurityLog security) {
+		AuthenticationEntryPoint bearer = new BearerTokenAuthenticationEntryPoint();
+		return (request, response, failure) -> {
+			security.record("auth.token_rejected", SecurityLog.Outcome.FAILURE,
+				java.util.Map.of("error", failure.getClass().getSimpleName()));
+			bearer.commence(request, response, failure);
+		};
+	}
+
+	/** Recusa do Spring Security (ex.: sem token CSRF): log de segurança e métrica (#109); responde 403. */
+	private static AccessDeniedHandler accessDenied(SecurityLog security) {
+		AccessDeniedHandler fallback = new AccessDeniedHandlerImpl();
+		return (request, response, denied) -> {
+			security.record("access.denied", SecurityLog.Outcome.DENIED,
+				java.util.Map.of("code", denied.getClass().getSimpleName()));
+			fallback.handle(request, response, denied);
+		};
 	}
 
 	/**

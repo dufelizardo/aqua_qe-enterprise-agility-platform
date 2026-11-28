@@ -209,3 +209,10 @@ A primeira subida do Keycloak leva alguns minutos. Os testes unitários do front
 - **Fila de falhas:** `GET /api/v1/admin/event-failures` lista os eventos que um consumidor que não é a auditoria não conseguiu processar em 5 tentativas; `POST /api/v1/admin/event-failures/{id}/retry` reprocessa.
 - **Âncoras:** guarde fora do servidor as linhas `audit_anchor sequence=… hash=…` do logger `aquaqe.audit.anchor` (a cada hora). Para conferir, compare com `GET /api/v1/audit-events/anchors` e rode `GET /api/v1/audit-events/verification`.
 - **Variáveis:** `AQUAQE_EVENTS_LAG_ALERT` (padrão `PT5M`), `AQUAQE_EVENTS_MAX_ATTEMPTS` (5), `AQUAQE_AUDIT_ANCHOR_INTERVAL` (`PT1H`), `AQUAQE_AUDIT_ANCHOR_ENABLED` (`true`).
+
+## Eventos de segurança (#109)
+
+- **Log:** as linhas `security_event type=… outcome=…` do logger `aquaqe.security` trazem login, falha no retorno do login, logout, troca de persona, token recusado e acesso negado, com usuário, IP, caminho e `correlationId`. Guarde-as junto com as âncoras da auditoria. Catálogo em [SECURITY, seção 6](SECURITY.md#6-eventos-de-segurança).
+- **Trilha:** os eventos `session.*` aparecem em `GET /api/v1/audit-events?action=session.login` (ou `session.logout`, `session.login_failed`, `session.login_refused`, `session.persona_changed`).
+- **Métrica:** `aquaqe.security.events`, por `type` e `outcome`. As regras de alerta entram com a observabilidade da produção (#25).
+- **Keycloak:** os realms novos já sobem com os eventos de login e de administração ligados (90 dias). Num realm que já existe, ligue no console: *Realm settings → Events → User events settings* (salvar eventos, expiração de 90 dias) e *Admin events settings*. Consulte em *Events*.

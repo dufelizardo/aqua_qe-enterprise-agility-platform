@@ -333,7 +333,7 @@ Busca textual em artefatos e documentos usando o recurso nativo do PostgreSQL, s
 
 ### 7.11 Baseline de segurança
 
-Desde a #18 (REV-13), o projeto usa três referências, cada uma no seu papel: **OWASP ASVS 4.0.3 nível 2** para os requisitos da aplicação e os testes, **NIST SSDF** para o processo de entrega e **NIST CSF 2.0** como mapa para as avaliações de clientes. O mapa dos RF-SC e RNF-SC, a cobertura por capítulo do ASVS, a política de vulnerabilidades e as lacunas estão no [baseline de segurança](SECURITY.md). A cada push e PR, o workflow `supply-chain.yml` gera o SBOM e varre as dependências e as imagens; as imagens aplicam as correções do Alpine no build. Desde a #108, toda resposta leva os cabeçalhos de segurança HTTP: a API pelo Spring Security (`SecurityConfiguration`) e o SPA pelo nginx (`frontend/security-headers.conf`), com a CSP sem script embutido; o HSTS só com HTTPS.
+Desde a #18 (REV-13), o projeto usa três referências, cada uma no seu papel: **OWASP ASVS 4.0.3 nível 2** para os requisitos da aplicação e os testes, **NIST SSDF** para o processo de entrega e **NIST CSF 2.0** como mapa para as avaliações de clientes. O mapa dos RF-SC e RNF-SC, a cobertura por capítulo do ASVS, a política de vulnerabilidades e as lacunas estão no [baseline de segurança](SECURITY.md). A cada push e PR, o workflow `supply-chain.yml` gera o SBOM e varre as dependências e as imagens; as imagens aplicam as correções do Alpine no build. Desde a #108, toda resposta leva os cabeçalhos de segurança HTTP: a API pelo Spring Security (`SecurityConfiguration`) e o SPA pelo nginx (`frontend/security-headers.conf`), com a CSP sem script embutido; o HSTS só com HTTPS. Os eventos de segurança (#109) vão para o logger `aquaqe.security` e para a métrica `aquaqe.security.events`; os de sessão (login, falha no retorno do login, logout e troca de persona) vão também para a trilha ([SECURITY, seção 6](SECURITY.md#6-eventos-de-segurança)).
 
 ## 8. Visão de implantação
 
@@ -489,7 +489,7 @@ Os valores-alvo são provisórios; o PRD lista sua definição como pendência.
 - **Notificações:** canais além de e-mail e regras de envio.
 - **Internacionalização e acessibilidade:** não tratadas no PRD.
 - ~~**Ancoragem externa da cadeia de hash**~~: feita na #8 (âncoras no log, seção 7.5). Pendente o usuário de banco restrito no schema `audit`, com a produção (#25).
-- **Lacunas do baseline de segurança** S-01 e S-03 a S-05 ([SECURITY, seção 5](SECURITY.md#5-lacunas); a S-02 foi resolvida na #108): assinatura das imagens, eventos de autenticação na trilha, resposta a incidentes e limites de taxa.
+- **Lacunas do baseline de segurança** S-01, S-04 e S-05 ([SECURITY, seção 5](SECURITY.md#5-lacunas); a S-02 foi resolvida na #108 e a S-03 na #109): assinatura das imagens, resposta a incidentes e limites de taxa.
 - **Valores definitivos dos atributos de qualidade** da seção 11 e volumes esperados (usuários, artefatos).
 - **Especificações ausentes** que afetam módulos da Fase 2 e 3: OKRs, dependências, capacity planning, IA.
 - **Contratos de API:** especificados no [SSD](SSD.md).

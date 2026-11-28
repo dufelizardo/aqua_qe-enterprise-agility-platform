@@ -36,7 +36,7 @@ Cada requisito da especificação aparece com o capítulo do ASVS que o verifica
 | RF-SC13: gestão de segredos | V6, V14 | PR.AA-01, PR.DS-01 | **Parcial.** Segredos de infraestrutura no mecanismo do cluster; nenhum segredo no repositório (o lint LKDF recusa segredo literal nos testes). Credenciais de integração, com rotação, na Fase 2 ([SAD 7.10](SAD.md#710-segredos-e-criptografia)). |
 | RF-SC14: retenção e descarte | V8 | ID.AM-08 | **Parcial.** Inventário, retenção e anonimização decididos na #32 ([SSD 2.2](SSD.md#22-dados-pessoais-rev-14)); falta a retenção automática dos avisos e das contas inativas. |
 | RF-SC15: disaster recovery | — | PR.DS-11, RC.RP-01 | **Parcial.** Meta provisória RPO 1 h e RTO 4 h ([SAD 11](SAD.md#11-atributos-de-qualidade)); falta o procedimento testado de restauração ([OPERACAO](OPERACAO.md)). |
-| RF-SC16 e 18: monitoramento de eventos de segurança, expiração e revogação de tokens | V3, V7 | DE.CM-03, DE.AE-02, PR.AA-03 | **Parcial.** Sessão por cookie no backend e logout que encerra a sessão no IdP (testes `ASVS-V3`). Faltam os eventos de autenticação na trilha e a revogação em massa (lacunas S-03 e S-04). |
+| RF-SC16 e 18: monitoramento de eventos de segurança, expiração e revogação de tokens | V3, V7 | DE.CM-03, DE.AE-02, PR.AA-03 | **Parcial.** Sessão por cookie no backend e logout que encerra a sessão no IdP (testes `ASVS-V3`). Eventos de sessão na trilha e de segurança no log e na métrica desde a #109 ([seção 6](#6-eventos-de-segurança)). Falta a revogação em massa (lacuna S-04). |
 | RF-SC17: integridade referencial | V11 | PR.DS-01 | **Coberto.** Chaves estrangeiras no banco e validações no serviço; um schema por módulo (ADR-05). |
 | RNF-SC01: confidencialidade | V4, V8, V9 | PR.AA-05, PR.DS-01, PR.DS-02 | **Parcial.** Ponto único de autorização e filtro de escopo em toda listagem e busca. TLS só no ambiente de produção, ainda adiado (#25). |
 | RNF-SC02: integridade | V7 | PR.DS-01, DE.CM-09 | **Coberto.** Cadeia de hash e versões imutáveis dos documentos. |
@@ -44,7 +44,7 @@ Cada requisito da especificação aparece com o capítulo do ASVS que o verifica
 | RNF-SC04: recuperabilidade | — | RC.RP-01, PR.DS-11 | Como RF-SC15. |
 | RNF-SC05: criptografia | V6, V9 | PR.DS-01, PR.DS-02 | **Parcial.** TLS em trânsito e criptografia em repouso delegadas à infraestrutura (SAD 7.10); dependem do ambiente de produção (#25). |
 | RNF-SC06: escalabilidade de autorização e auditoria | — | — | Fora do escopo de segurança; tratado nos atributos de qualidade (SAD 11). |
-| RNF-SC07: observabilidade de segurança | V7 | DE.CM-01, DE.CM-03 | **Lacuna.** Os eventos de segurança e o destino deles não estão especificados (lacuna S-03). |
+| RNF-SC07: observabilidade de segurança | V7 | DE.CM-01, DE.CM-03 | **Parcial.** Os eventos de segurança e o destino de cada um estão na [seção 6](#6-eventos-de-segurança) (#109). As regras de alerta sobre a métrica ficam com a observabilidade da produção (#25). |
 | RNF-SC08: auditabilidade | V7 | PR.PS-04 | **Coberto.** Todo evento de domínio vai para a trilha (SAD 7.4 e 7.5). |
 | Cadeia de suprimentos (não está na especificação) | V14.2 | GV.SC-01 a 10, ID.RA-01, PR.PS-02 | **Parcial.** SBOM e varredura no CI desde a #18 (seção 4); falta a assinatura das imagens (lacuna S-01). |
 | Resposta a incidentes (não está na especificação) | — | RS.MA-01, RS.AN-03, RS.MI-01 | **Lacuna** (lacuna S-04). |
@@ -61,7 +61,7 @@ Situação por capítulo do ASVS 4.0.3 e onde está a evidência. "Coberto" vale
 | V4 Controle de acesso | Coberto | Ponto único de autorização; 403 e 404 testados em cada recurso. Testes com a tag `ASVS-V4`. |
 | V5 Validação e codificação | Parcial | Erros de validação padronizados (400 `VALIDATION_FAILED`); o editor só aceita os nós e marcas conhecidos, recusa `javascript:` em links e cores fora de `#rrggbb` (SSD 6.2); a exportação Markdown escapa o texto (SSD 6.4). |
 | V6 Criptografia armazenada | Delegado | Banco e armazenamento de objetos (SAD 7.10). |
-| V7 Erros e logs | Parcial | Problem Details sem detalhes internos; trilha de auditoria encadeada, sem senhas nem tokens. Faltam os eventos de autenticação e de segurança (S-03). |
+| V7 Erros e logs | Parcial | Problem Details sem detalhes internos; trilha de auditoria encadeada, sem senhas nem tokens. Eventos de sessão na trilha e de segurança no logger `aquaqe.security` e na métrica `aquaqe.security.events` desde a #109 (seção 6). |
 | V8 Proteção de dados | Parcial | `Cache-Control: no-store` nos downloads de anexos e exportações. Classificação só registrada; retenção depende do REV-14. |
 | V9 Comunicação | Lacuna nos ambientes atuais | Os ambientes dev usam HTTP em nomes `.local` (ADR-15 e 16). TLS é requisito da produção (#25). |
 | V10 Código malicioso | Parcial | CodeQL (Java e TypeScript) a cada push; varredura de dependências com o Trivy (seção 4). |
@@ -100,14 +100,33 @@ Cada lacuna é uma issue no Backlog. As que já tinham issue apontam para ela.
 |---|---|---|---|
 | S-01 | Assinatura das imagens e SBOM publicado junto da imagem | SSDF PS.2 e PS.3; CSF GV.SC | #107 |
 | ~~S-02~~ | ~~Cabeçalhos de segurança HTTP~~: resolvido na #108. A API envia CSP `default-src 'none'`; o nginx do SPA, CSP sem script embutido (`script-src 'self'`) e com `style-src 'unsafe-inline'`, porque o Angular injeta os estilos dos componentes. Os dois enviam `frame-ancestors 'none'`, `X-Frame-Options`, `nosniff`, `Referrer-Policy` e `Permissions-Policy`. O HSTS só sai com HTTPS, e por isso passa a valer com o TLS da produção (#25) | ASVS V14.4 | #108 |
-| S-03 | Eventos de autenticação e de segurança na trilha (login, falha de login, logout, troca de papel) e para onde vão | RF-SC16, RNF-SC07; CSF DE.CM-03; SSD 10 | #109 |
+| ~~S-03~~ | ~~Eventos de autenticação e de segurança~~: resolvido na #109 ([seção 6](#6-eventos-de-segurança)). Ficam as regras de alerta sobre a métrica e a eventual cópia dos eventos do Keycloak para a trilha, com a produção (#25) | RF-SC16, RNF-SC07; CSF DE.CM-03; SSD 10 | #109 |
 | S-04 | Capacidades de resposta a incidentes: revogar as sessões de um usuário ou de todos, e exportar a trilha de um período | CSF RS.MA-01, RS.MI-01 | #110 |
 | S-05 | Limites de taxa da API, por usuário e por origem | ASVS V11.1 e V13 | #111 |
 | — | Garantias da auditoria: gatilho de só inserção, âncoras do hash e SLA feitos na #8; falta o usuário de banco só com `INSERT` e `SELECT` | RF-SC09, RNF-SC02 | #25 |
 | — | Privacidade, dados pessoais e retenção | RF-SC14; LGPD | resolvido na #32 (REV-14), menos a retenção automática |
 | — | TLS, realm de produção e política de MFA | RNF-SC05, RF-SC05; ASVS V9 | #25 |
 
-## 6. Pendências deste documento
+## 6. Eventos de segurança
+
+Decidido na #109 (S-03). Todo evento vai para o logger `aquaqe.security` (uma linha `security_event` com tipo, resultado, usuário, IP, caminho e `correlationId`) e conta na métrica `aquaqe.security.events`, com as tags `type` e `outcome` (`success`, `failure` ou `denied`). Nenhum evento leva senha ou token.
+
+| Evento | Quando | Trilha | Log e métrica |
+|---|---|---|---|
+| `session.login` | Login concluído pelo navegador (BFF, ADR-16). O token Bearer das integrações não é login. | Sim; autor e alvo (`PERSON`) são a pessoa, `after.method = OIDC` | `success` |
+| `session.login_failed` | Falha no retorno do login: erro do IdP, estado inválido. | Sim; sem autor, alvo `SESSION`, `after.error` com o código OAuth2 | `failure` |
+| `session.login_refused` | O IdP autenticou, mas a conta foi anonimizada (#32). | Sim; sem autor, `after.reason = ACCOUNT_ANONYMIZED` | `denied` |
+| `session.logout` | Logout, no navegador e no modo dev. | Sim; autor e alvo são a pessoa | `success` |
+| `session.persona_changed` | Troca de persona no modo dev (ADR-17). | Sim; autor é a persona de antes, `before` e `after.persona` | `success` |
+| `auth.token_rejected` | Token Bearer inválido ou expirado (401). | Não: são muitos | `failure` |
+| `access.denied` | Recusa por permissão (403 da API, com o `code`) ou do Spring Security, como a falta do token CSRF. | Não: são muitos | `denied` |
+| `role_assignment.granted` e `person.anonymized` | Concessão de papel e anonimização (eventos de domínio que já existiam). | Sim | — |
+
+**Falhas de senha e MFA** acontecem no Keycloak, que a API não vê. Os realms `aquaqe-dev` e `aquaqe-prod` guardam os eventos de login (`LOGIN`, `LOGIN_ERROR`, `LOGOUT`, `CODE_TO_TOKEN_ERROR`, `REFRESH_TOKEN_ERROR`, troca de senha e de TOTP) e os eventos de administração, por 90 dias (a validar). Eles são consultados no console do Keycloak, em *Events*. Como o realm só é importado na primeira subida, num realm que já existe essa configuração precisa ser ligada pelo console ([OPERACAO](OPERACAO.md)). Copiar esses eventos para a trilha fica para a produção (#25).
+
+**Alertas:** as regras sobre a métrica (por exemplo, rajada de `session.login_failed` ou de `auth.token_rejected`) ficam com a observabilidade da produção (#25). Os limites de taxa são a lacuna S-05 (#111).
+
+## 7. Pendências deste documento
 
 - **Perfil CSF da operação SaaS dedicada:** antes do lançamento SaaS, com os resultados da organização (GV, RS e RC do lado do fornecedor).
 - **Modelo de ameaças** dos fluxos críticos (ASVS V1.1).
