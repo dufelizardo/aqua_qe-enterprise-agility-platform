@@ -10,12 +10,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -49,6 +52,7 @@ class SecurityConfiguration {
 				.requestMatchers(PUBLIC_PATHS).permitAll()
 				.anyRequest().authenticated())
 			.csrf(csrf -> csrf.spa())
+			.headers(SecurityConfiguration::securityHeaders)
 			.logout(logout -> logout.logoutSuccessHandler(redirectTo((request, authentication) -> "/")));
 		return http.build();
 	}
@@ -69,8 +73,26 @@ class SecurityConfiguration {
 			.csrf(csrf -> csrf
 				.spa()
 				.ignoringRequestMatchers(request -> request.getHeader("Authorization") != null))
+			.headers(SecurityConfiguration::securityHeaders)
 			.logout(logout -> logout.logoutSuccessHandler(keycloakLogout(auth)));
 		return http.build();
+	}
+
+	/**
+	 * Cabeçalhos de segurança de toda resposta da API (#108; doc/SECURITY.md, lacuna S-02; ASVS V14.4). A API só devolve
+	 * JSON, arquivos e redirects: a CSP não libera nada e proíbe enquadrar a resposta. O Spring Security já envia
+	 * {@code X-Content-Type-Options: nosniff}, {@code X-Frame-Options: DENY}, {@code Cache-Control: no-store} e, quando a
+	 * requisição chegou por HTTPS, o HSTS. As páginas do SPA levam os cabeçalhos do nginx do frontend.
+	 */
+	static final String API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+	private static void securityHeaders(HeadersConfigurer<HttpSecurity> headers) {
+		headers
+			.contentSecurityPolicy(csp -> csp.policyDirectives(API_CSP))
+			.referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+			.frameOptions(frame -> frame.deny())
+			.addHeaderWriter(new StaticHeadersWriter("Permissions-Policy",
+				"camera=(), microphone=(), geolocation=(), payment=()"));
 	}
 
 	/**

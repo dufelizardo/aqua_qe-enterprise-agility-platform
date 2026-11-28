@@ -6,6 +6,7 @@ Library             Collections
 *** Variables ***
 ${AQUA_HOST_URL}        %{AQUA_HOST_URL=http://localhost:8080}
 ${AQUA_AUTH_URL}        %{AQUA_AUTH_URL=http://localhost:8180}
+${AQUA_UI_URL}          %{AQUA_UI_URL=http://localhost:4200}
 ${AQUA_REALM}           %{AQUA_REALM=aquaqe-dev}
 ${AQUA_TEST_PASSWORD}   %{AQUA_TEST_PASSWORD=Robot#Teste123}
 ${AQUA_ROBOT_CLIENT}    aquaqe-robot
@@ -16,6 +17,11 @@ Get AQuA-QE Anonymous Session
     [Documentation]    Sessão sem autenticação, para os casos 401.
     Create Session    aquaqe_anonymous    ${AQUA_HOST_URL}    verify=False
     RETURN    aquaqe_anonymous
+
+Get AQuA-QE UI Session
+    [Documentation]    Sessão sem autenticação no frontend (nginx do SPA), para conferir as respostas estáticas.
+    Create Session    aquaqe_ui    ${AQUA_UI_URL}    verify=False
+    RETURN    aquaqe_ui
 
 Get AQuA-QE Session For Persona
     [Documentation]    Sessão autenticada como a persona de teste robot.<persona> do realm de dev. Cada persona tem a

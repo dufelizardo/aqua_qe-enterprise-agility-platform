@@ -54,6 +54,25 @@ class ApplicationIntegrationTests {
 		mvc.perform(get("/api/v1/me")).andExpect(status().isUnauthorized());
 	}
 
+	/** Cabeçalhos de segurança em toda resposta da API, com e sem login, e HSTS só por HTTPS (#108; ASVS V14.4). */
+	@Test
+	void respostasDaApiLevamOsCabecalhosDeSeguranca() throws Exception {
+		for (var request : java.util.List.of(get("/api/v1/me"),
+				get("/api/v1/me").with(jwt().jwt(token -> token.subject("sub-cabecalhos").claim("preferred_username", "cabecalhos"))),
+				get("/actuator/health"))) {
+			mvc.perform(request)
+				.andExpect(header().string("Content-Security-Policy", containsString("default-src 'none'")))
+				.andExpect(header().string("Content-Security-Policy", containsString("frame-ancestors 'none'")))
+				.andExpect(header().string("X-Content-Type-Options", "nosniff"))
+				.andExpect(header().string("X-Frame-Options", "DENY"))
+				.andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
+				.andExpect(header().string("Permissions-Policy", containsString("camera=()")))
+				.andExpect(header().doesNotExist("Strict-Transport-Security"));
+		}
+		mvc.perform(get("/actuator/health").secure(true))
+			.andExpect(header().string("Strict-Transport-Security", startsWith("max-age=")));
+	}
+
 	@Test
 	void navegadorSemSessaoEhLevadoAoLogin() throws Exception {
 		mvc.perform(get("/qualquer-pagina").accept(MediaType.TEXT_HTML))

@@ -68,7 +68,7 @@ Situação por capítulo do ASVS 4.0.3 e onde está a evidência. "Coberto" vale
 | V11 Lógica de negócio | Parcial | Gates na mesma transação da transição; bloqueio otimista com versão. Faltam limites de taxa (S-05). |
 | V12 Arquivos | Coberto | Anexos com limite de tamanho (413), nome saneado, `Content-Disposition: attachment` e `nosniff` (#13). |
 | V13 API | Parcial | CSRF por cookie no BFF; Bearer validado a cada requisição para integrações. Faltam limites de taxa (S-05). |
-| V14 Configuração | Parcial | Modo dev sem senha recusado em produção (ADR-17, `AuthModeSafetyCheck`); SBOM e varredura no CI. Faltam os cabeçalhos de segurança HTTP (S-02). |
+| V14 Configuração | Parcial | Modo dev sem senha recusado em produção (ADR-17, `AuthModeSafetyCheck`); SBOM e varredura no CI; cabeçalhos de segurança HTTP em toda resposta da API e do SPA desde a #108 (V14.4; Robot `security_headers.robot`). Falta a assinatura das imagens (S-01). |
 
 ## 4. Processo de entrega (SSDF)
 
@@ -99,7 +99,7 @@ Cada lacuna é uma issue no Backlog. As que já tinham issue apontam para ela.
 | Id | Lacuna | Referência | Issue |
 |---|---|---|---|
 | S-01 | Assinatura das imagens e SBOM publicado junto da imagem | SSDF PS.2 e PS.3; CSF GV.SC | #107 |
-| S-02 | Cabeçalhos de segurança HTTP: CSP, `frame-ancestors`, `Referrer-Policy`, `X-Content-Type-Options` em todas as respostas e HSTS com TLS | ASVS V14.4 | #108 |
+| ~~S-02~~ | ~~Cabeçalhos de segurança HTTP~~: resolvido na #108. A API envia CSP `default-src 'none'`; o nginx do SPA, CSP sem script embutido (`script-src 'self'`) e com `style-src 'unsafe-inline'`, porque o Angular injeta os estilos dos componentes. Os dois enviam `frame-ancestors 'none'`, `X-Frame-Options`, `nosniff`, `Referrer-Policy` e `Permissions-Policy`. O HSTS só sai com HTTPS, e por isso passa a valer com o TLS da produção (#25) | ASVS V14.4 | #108 |
 | S-03 | Eventos de autenticação e de segurança na trilha (login, falha de login, logout, troca de papel) e para onde vão | RF-SC16, RNF-SC07; CSF DE.CM-03; SSD 10 | #109 |
 | S-04 | Capacidades de resposta a incidentes: revogar as sessões de um usuário ou de todos, e exportar a trilha de um período | CSF RS.MA-01, RS.MI-01 | #110 |
 | S-05 | Limites de taxa da API, por usuário e por origem | ASVS V11.1 e V13 | #111 |

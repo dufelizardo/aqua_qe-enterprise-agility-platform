@@ -30,6 +30,8 @@ O contrato OpenAPI é gerado do código (SAD, ADR-09); este documento é a refer
 | `X-Workspace-Id` | Em listagens | UUID da unidade organizacional escolhida no login. Restringe listagens à subárvore dessa unidade. |
 | `X-Correlation-Id` | Não | Se ausente, a API gera um. É devolvido na resposta e gravado em eventos e auditoria. |
 
+Toda resposta da API leva os cabeçalhos de segurança (#108): `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `Cache-Control: no-store` e, por HTTPS, `Strict-Transport-Security`.
+
 A conta do usuário é criada no primeiro acesso, a partir dos dados do token. Não existe endpoint de cadastro de usuário nem de senha: isso é responsabilidade do IdP.
 
 ### 1.3 Identificadores

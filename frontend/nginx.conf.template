@@ -1,11 +1,19 @@
 # Serve o SPA e repassa para a API tudo o que é do backend: a API (/api) e o login OIDC (BFF, ADR-16).
 # ${BACKEND_URL} é preenchido pelo entrypoint do nginx a partir da variável de ambiente.
+
+# HSTS só com HTTPS (#108): terminado aqui ou num proxy da frente que informa X-Forwarded-Proto.
+map "$scheme:$http_x_forwarded_proto" $aquaqe_hsts {
+    ~https  "max-age=31536000; includeSubDomains";
+    default "";
+}
+
 server {
     listen 8080;
     server_name _;
     root /usr/share/nginx/html;
     index index.html;
     client_max_body_size 12m;
+    server_tokens off;
 
     location ~ ^/(api|oauth2|login/oauth2|logout)(/|$) {
         proxy_pass ${BACKEND_URL};
@@ -19,13 +27,16 @@ server {
 
     location = /manifest.webmanifest {
         default_type application/manifest+json;
+        include /etc/nginx/snippets/security-headers.conf;
     }
 
     location = /index.html {
         add_header Cache-Control "no-store";
+        include /etc/nginx/snippets/security-headers.conf;
     }
 
     location / {
         try_files $uri $uri/ /index.html;
+        include /etc/nginx/snippets/security-headers.conf;
     }
 }
