@@ -10,9 +10,9 @@ resources:
 # newTag é atualizado pelo publish-image.yml a cada push na developer (SHA do commit).
 images:
   - name: ghcr.io/dufelizardo/aqua-qe-platform
-    newTag: 2764a9f3932dd0202c76386ace88b373af41eaac
+    newTag: cd4822a6f1fe3993acfaa251f785d189b6d44e85
   - name: ghcr.io/dufelizardo/aqua-qe-platform-frontend
-    newTag: 2764a9f3932dd0202c76386ace88b373af41eaac
+    newTag: cd4822a6f1fe3993acfaa251f785d189b6d44e85
 
 configMapGenerator:
   - name: app-config
