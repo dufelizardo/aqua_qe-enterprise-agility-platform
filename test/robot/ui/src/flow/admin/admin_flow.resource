@@ -1,6 +1,8 @@
 *** Settings ***
 Documentation       Administração › Estrutura organizacional (UX/UI 7.10): escolhe o caminho e faz as asserções.
 Library             String
+Library             DateTime
+Library             Collections
 Resource            ../../pom/common/aquaqe_ui_common.resource
 Resource            ../../pom/admin/admin_pom.resource
 Resource            ../../pom/workflows/workflows_pom.resource
@@ -126,3 +128,25 @@ Admin - Pessoas Exportar E Confirmar Anonimizacao
     ${enabled}=    Is Anonymize Confirm Enabled
     Should Be True    ${enabled}
     Cancel Anonymize With Escape
+
+Admin - Resposta A Incidentes
+    [Documentation]    #110: o administrador encerra as sessões de uma pessoa e baixa a trilha de hoje, com a
+    ...    verificação da cadeia válida. "Encerrar todas" só abre a confirmação: derrubaria a sessão do teste.
+    [Arguments]    ${search}
+    Click People Tab
+    Wait For Url To End With    /admin/pessoas
+    Search People    ${search}
+    Revoke First Person Sessions
+    ${message}=    Get People Notice
+    Should End With    ${message}    Sessões encerradas.
+    ${today}=    Get Current Date    result_format=%Y-%m-%d
+    Fill Audit Export Period    ${today}    ${today}
+    ${file}    ${text}=    Download Audit Export
+    Should Start With    ${file}    trilha-auditoria-
+    ${data}=    Evaluate    json.loads($text)    modules=json
+    Should Be True    ${data}[verification][segment][valid]
+    ${actions}=    Evaluate    [item['action'] for item in $data['items']]
+    List Should Contain Value    ${actions}    session.revoked
+    Open Revoke All Confirmation
+    ${visible}=    Is Revoke All Confirm Visible
+    Should Be True    ${visible}

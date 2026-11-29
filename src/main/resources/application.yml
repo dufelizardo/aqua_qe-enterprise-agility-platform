@@ -54,6 +54,8 @@ aquaqe:
     internal-url: ${AUTH_INTERNAL_URL:http://localhost:8180}
     realm: ${AUTH_REALM:aquaqe-dev}
     client-id: ${AUTH_CLIENT_ID:aquaqe-web}
+    # Ao revogar sessões (#110), encerra também as do Keycloak, pela conta de serviço do cliente.
+    idp-revocation: ${AQUAQE_AUTH_IDP_REVOCATION:true}
     # Personas do modo dev-persona, uma por papel do SSD (seção 2); a primeira é a padrão. Também são os usuários
     # de teste do realm aquaqe-dev (Robot no CI).
     dev-personas:

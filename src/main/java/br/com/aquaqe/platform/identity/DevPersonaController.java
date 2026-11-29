@@ -44,6 +44,8 @@ class DevPersonaController {
 		DevPersona persona = DevPersonaFilter.find(auth, body.username())
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Persona desconhecida: " + body.username()));
 		request.getSession(true).setAttribute(DevPersonaFilter.SESSION_ATTRIBUTE, persona.username());
+		// Nova autenticação: vale a partir de agora para a revogação de sessões (#110).
+		request.getSession().setAttribute(SessionRevocationFilter.AUTHENTICATED_AT, java.time.Instant.now());
 		// Na trilha (#109), com a persona de antes como autora.
 		sessions.personaChanged(authentication == null ? null : authentication.getName(), persona.username());
 	}

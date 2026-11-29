@@ -237,6 +237,8 @@ Em cada tabela, a coluna **RF** indica o requisito do PRD atendido.
 | GET | `/admin/people` | Diretório de pessoas da Administração (#32; seção 2.2): contas cujo nome, usuário ou e-mail contém `q`, até 50, com `email`, `active`, `anonymized` e `lastSeenAt`. Módulo `privacy`. | dados pessoais | — |
 | GET | `/admin/people/{id}/personal-data` | Baixa em JSON (`Content-Disposition: attachment`, `no-store`) os dados da pessoa, uma seção por módulo. Publica `person.data_exported`. 404 se a conta não existe. | dados pessoais | — |
 | POST | `/admin/people/{id}/anonymize` | Anonimiza a conta (seção 2.2). 422 `CANNOT_ANONYMIZE_SELF` na própria conta; 409 `ALREADY_ANONYMIZED`; 404 se não existe. Publica `person.anonymized`. | dados pessoais | — |
+| POST | `/admin/people/{id}/sessions/revoke` | Encerra as sessões da pessoa (#110; [SECURITY, seção 7](SECURITY.md#7-resposta-a-incidentes)): a sessão do navegador e o token Bearer autenticados antes respondem 401 `SESSION_REVOKED`; no Keycloak, logout do usuário. Devolve `personId`, `revokedAt` e `idp` (`REVOKED`, `FAILED` ou `NOT_APPLICABLE`). 404 se a conta não existe. Publica `session.revoked`. Módulo `access`. | encerrar sessões | — |
+| POST | `/admin/sessions/revoke` | Encerra as sessões de todos, inclusive a de quem pede (#110); no Keycloak, `logout-all` do realm. Devolve `scope: ALL`, `revokedAt` e `idp`. Publica `session.revoked_all`. | encerrar sessões | — |
 | GET | `/me/preferences` | Preferências pessoais (#15; REV-10): `theme` (`SYSTEM`, `LIGHT` ou `DARK`) e `notifications` (`mention`, `reply`). Sem preferências gravadas, valem os padrões: `SYSTEM` e os dois avisos ligados. Módulo `identity`. | autenticado | — |
 | PUT | `/me/preferences` | Grava as preferências do próprio usuário e devolve as gravadas. Tema fora da lista dá 400 no campo `theme`. Aviso desligado não é criado: o módulo `notification` consulta `UserPreferences` antes de criar `MENTION` ou `REPLY`. | autenticado | — |
 | GET | `/me/news` | Home, "Novidades" (#83): o último evento de cada artefato, documento ou página nas unidades em que o usuário lê tudo (SSD 2.1, regra 1), nos últimos 30 dias, até 20. Cada item traz `action` (tipo do evento, SSD 7.2), quem fez (`actor`), a unidade e `own` quando foi o próprio usuário. Base: o consumidor `activity` da outbox, que guarda os eventos com a unidade (a trilha de auditoria não guarda a unidade e só o administrador a consulta). | autenticado | — |
@@ -904,6 +906,7 @@ Implementação (2026-11-20):
 | Método | Caminho | Descrição | Permissão | RF |
 |---|---|---|---|---|
 | GET | `/audit-events` | Consulta a trilha (filtros `targetType`, `targetId`, `actorId`, `action`, `from`, `to`). | consultar auditoria | 026 |
+| GET | `/audit-events/export?from&to` | Baixa em JSON (`Content-Disposition: attachment`) o trecho contíguo da trilha do período (#110; [SECURITY, seção 7](SECURITY.md#7-resposta-a-incidentes)): registros com `prevHash` e `hash`, âncoras do trecho, `hashAlgorithm` e `verification` (`segment` e `trail`). `from` e `to` obrigatórios, em ISO-8601, com `from < to` (400). Mais de 100 mil registros: 422 `EXPORT_TOO_LARGE`. Publica `audit.exported`. | consultar auditoria | 026 |
 | GET | `/audit-events/verification` | Verifica a cadeia de hash e informa o primeiro registro inconsistente, se houver. Desde a #8, confere também as âncoras: `anchorsChecked` e `firstAnchorMismatch` (a primeira âncora cujo hash não é o da trilha); `valid` só é verdadeiro com as duas coisas certas. | consultar auditoria | 026 |
 | GET | `/audit-events/status` | Situação da entrega (#8; REV-03): `lagSeconds` (idade do evento mais antigo ainda não entregue), `targetSeconds` (60, o alvo do SLA), `alertSeconds` (300, o limite de alerta), `delayed`, `deadLetters` (falhas na fila) e `lastAnchor`. | consultar auditoria | 026 |
 | GET | `/audit-events/anchors` | Âncoras da cadeia (#8): `sequence`, `hash` e `anchoredAt`, das mais antigas. Servem para guardar fora da instalação e comparar depois. | consultar auditoria | 026 |
@@ -1256,6 +1259,9 @@ Todos os eventos vão para a trilha de auditoria. A coluna **Notifica** indica o
 | `session.login_refused` | Login de conta anonimizada recusado (#109). | depois: `reason` | — |
 | `session.logout` | Logout (#109). | — | — |
 | `session.persona_changed` | Troca de persona no modo dev (#109). | antes e depois: `persona` | — |
+| `session.revoked` | O administrador encerrou as sessões de uma pessoa (#110); alvo `PERSON`. | depois: `revokedAt`, `idp` | — |
+| `session.revoked_all` | O administrador encerrou as sessões de todos (#110); alvo `SESSION`. | depois: `revokedAt`, `idp` | — |
+| `audit.exported` | Exportação da trilha de um período (#110); alvo `AUDIT_TRAIL`. | depois: `from`, `to`, `count`, `firstSequence`, `lastSequence` | — |
 | `config.workflow_published` | Nova versão de workflow. | `workflowId`, `versionNumber` | — |
 | `config.template_published` | Nova versão de template. | `templateId`, `versionNumber` | — |
 | `config.gate_changed` | Gate definido, alterado ou removido. | `transitionId`, `gateId` | — |
@@ -1454,7 +1460,7 @@ A tabela `story_rule_ref` não aparece no diagrama do SAD; ela materializa a ref
 | PRD-RF-022 | Bloqueio por campo obrigatório | `POST /artifacts/{a}/transitions` (`REQUIRED_FIELD`) | `artifact.transition_blocked` |
 | PRD-RF-023 | Bloqueio por documentação | `POST /artifacts/{a}/transitions` (`DOCUMENT_*`) | `artifact.transition_blocked` |
 | PRD-RF-024 | Gates com aprovação formal | `POST /artifacts/{a}/approvals`, `GET /me/pending-approvals` | `approval.decided` |
-| PRD-RF-026 | Trilha de auditoria | `GET /audit-events`, `GET /audit-events/verification` | todos |
+| PRD-RF-026 | Trilha de auditoria | `GET /audit-events`, `GET /audit-events/verification`, `GET /audit-events/export` | todos |
 | PRD-RF-031 | Rastreabilidade (vínculos) | `/artifacts/{a}/links`, `/artifacts/{a}/children` | `artifact.link_added`, `artifact.link_removed` |
 | PRD-RF-036 | Login com SSO e credenciais | `GET /me` (login no IdP) | — |
 | PRD-RF-037 | MFA | — (aplicado pelo IdP) | — |

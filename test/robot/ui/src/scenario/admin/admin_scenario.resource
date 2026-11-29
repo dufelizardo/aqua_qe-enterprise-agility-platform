@@ -70,3 +70,9 @@ ADMIN PEOPLE - EXPORTAR E CONFIRMAR ANONIMIZACAO
     [Arguments]    ${username}    ${display_name}    ${search}
     Admin - Abrir Estrutura Organizacional    ${username}    ${display_name}
     Admin - Pessoas Exportar E Confirmar Anonimizacao    ${search}
+
+ADMIN PEOPLE - RESPOSTA A INCIDENTES
+    [Documentation]    Resposta a incidentes (#110): encerrar as sessões de uma pessoa e baixar a trilha.
+    [Arguments]    ${username}    ${display_name}    ${search}
+    Admin - Abrir Estrutura Organizacional    ${username}    ${display_name}
+    Admin - Resposta A Incidentes    ${search}

@@ -18,6 +18,7 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.logout.LogoutFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
@@ -51,10 +52,11 @@ class SecurityConfiguration {
 	@Bean
 	@ConditionalOnProperty(name = "aquaqe.auth.mode", havingValue = "dev-persona")
 	SecurityFilterChain devPersonaSecurityFilterChain(HttpSecurity http, AuthProperties auth, SessionEvents sessions,
-			SecurityLog security) throws Exception {
+			SecurityLog security, SessionRevocation revocation) throws Exception {
 		http
 			// Antes do logout, para o logout saber quem sai (#109).
 			.addFilterBefore(new DevPersonaFilter(auth), LogoutFilter.class)
+			.addFilterBefore(new SessionRevocationFilter(revocation, security), AuthorizationFilter.class)
 			.authorizeHttpRequests(requests -> requests
 				.requestMatchers(PUBLIC_PATHS).permitAll()
 				.anyRequest().authenticated())
@@ -69,8 +71,10 @@ class SecurityConfiguration {
 	@Bean
 	@ConditionalOnProperty(name = "aquaqe.auth.mode", havingValue = "oidc", matchIfMissing = true)
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthProperties auth, SessionEvents sessions,
-			SecurityLog security) throws Exception {
+			SecurityLog security, SessionRevocation revocation) throws Exception {
 		http
+			// Depois da autenticação (sessão ou Bearer), antes da autorização: recusa o que foi revogado (#110).
+			.addFilterBefore(new SessionRevocationFilter(revocation, security), AuthorizationFilter.class)
 			.authorizeHttpRequests(requests -> requests
 				.requestMatchers(PUBLIC_PATHS).permitAll()
 				.anyRequest().authenticated())

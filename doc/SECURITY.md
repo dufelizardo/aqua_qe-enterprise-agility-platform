@@ -36,7 +36,7 @@ Cada requisito da especificação aparece com o capítulo do ASVS que o verifica
 | RF-SC13: gestão de segredos | V6, V14 | PR.AA-01, PR.DS-01 | **Parcial.** Segredos de infraestrutura no mecanismo do cluster; nenhum segredo no repositório (o lint LKDF recusa segredo literal nos testes). Credenciais de integração, com rotação, na Fase 2 ([SAD 7.10](SAD.md#710-segredos-e-criptografia)). |
 | RF-SC14: retenção e descarte | V8 | ID.AM-08 | **Parcial.** Inventário, retenção e anonimização decididos na #32 ([SSD 2.2](SSD.md#22-dados-pessoais-rev-14)); falta a retenção automática dos avisos e das contas inativas. |
 | RF-SC15: disaster recovery | — | PR.DS-11, RC.RP-01 | **Parcial.** Meta provisória RPO 1 h e RTO 4 h ([SAD 11](SAD.md#11-atributos-de-qualidade)); falta o procedimento testado de restauração ([OPERACAO](OPERACAO.md)). |
-| RF-SC16 e 18: monitoramento de eventos de segurança, expiração e revogação de tokens | V3, V7 | DE.CM-03, DE.AE-02, PR.AA-03 | **Parcial.** Sessão por cookie no backend e logout que encerra a sessão no IdP (testes `ASVS-V3`). Eventos de sessão na trilha e de segurança no log e na métrica desde a #109 ([seção 6](#6-eventos-de-segurança)). Falta a revogação em massa (lacuna S-04). |
+| RF-SC16 e 18: monitoramento de eventos de segurança, expiração e revogação de tokens | V3, V7 | DE.CM-03, DE.AE-02, PR.AA-03 | **Coberto.** Sessão por cookie no backend e logout que encerra a sessão no IdP (testes `ASVS-V3`). Eventos de sessão na trilha e de segurança no log e na métrica desde a #109 ([seção 6](#6-eventos-de-segurança)). Revogação das sessões de uma pessoa ou de todas, na aplicação e no Keycloak, desde a #110 ([seção 7](#7-resposta-a-incidentes)). |
 | RF-SC17: integridade referencial | V11 | PR.DS-01 | **Coberto.** Chaves estrangeiras no banco e validações no serviço; um schema por módulo (ADR-05). |
 | RNF-SC01: confidencialidade | V4, V8, V9 | PR.AA-05, PR.DS-01, PR.DS-02 | **Parcial.** Ponto único de autorização e filtro de escopo em toda listagem e busca. TLS só no ambiente de produção, ainda adiado (#25). |
 | RNF-SC02: integridade | V7 | PR.DS-01, DE.CM-09 | **Coberto.** Cadeia de hash e versões imutáveis dos documentos. |
@@ -47,7 +47,7 @@ Cada requisito da especificação aparece com o capítulo do ASVS que o verifica
 | RNF-SC07: observabilidade de segurança | V7 | DE.CM-01, DE.CM-03 | **Parcial.** Os eventos de segurança e o destino de cada um estão na [seção 6](#6-eventos-de-segurança) (#109). As regras de alerta sobre a métrica ficam com a observabilidade da produção (#25). |
 | RNF-SC08: auditabilidade | V7 | PR.PS-04 | **Coberto.** Todo evento de domínio vai para a trilha (SAD 7.4 e 7.5). |
 | Cadeia de suprimentos (não está na especificação) | V14.2 | GV.SC-01 a 10, ID.RA-01, PR.PS-02 | **Parcial.** SBOM e varredura no CI desde a #18 (seção 4); falta a assinatura das imagens (lacuna S-01). |
-| Resposta a incidentes (não está na especificação) | — | RS.MA-01, RS.AN-03, RS.MI-01 | **Lacuna** (lacuna S-04). |
+| Resposta a incidentes (não está na especificação) | — | RS.MA-01, RS.AN-03, RS.MI-01 | **Coberto** no que cabe ao produto (#110; [seção 7](#7-resposta-a-incidentes)): revogar sessões e exportar a trilha de um período com a verificação. O plano de resposta é da operação. |
 
 ## 3. Cobertura do ASVS nível 2
 
@@ -57,7 +57,7 @@ Situação por capítulo do ASVS 4.0.3 e onde está a evidência. "Coberto" vale
 |---|---|---|
 | V1 Arquitetura | Parcial | SAD e ADRs; autorização centralizada. Falta um modelo de ameaças por fluxo crítico (login, transição com gate, auditoria). |
 | V2 Autenticação | Delegado | Keycloak (ADR-08). A política de senha e de MFA é do realm; é verificada na entrega de produção (#25). |
-| V3 Sessão | Parcial | BFF com cookie de sessão, sem token no navegador (ADR-16); logout encerra a sessão no IdP. Testes com a tag `ASVS-V3` (login e logout na UI; 401 sem sessão na API). Faltam o tempo máximo de sessão definido e a revogação em massa. |
+| V3 Sessão | Parcial | BFF com cookie de sessão, sem token no navegador (ADR-16); logout encerra a sessão no IdP. Testes com a tag `ASVS-V3` (login e logout na UI; 401 sem sessão na API). Revogação das sessões de uma pessoa ou de todas desde a #110 (testes `S-04`). Falta o tempo máximo de sessão definido. |
 | V4 Controle de acesso | Coberto | Ponto único de autorização; 403 e 404 testados em cada recurso. Testes com a tag `ASVS-V4`. |
 | V5 Validação e codificação | Parcial | Erros de validação padronizados (400 `VALIDATION_FAILED`); o editor só aceita os nós e marcas conhecidos, recusa `javascript:` em links e cores fora de `#rrggbb` (SSD 6.2); a exportação Markdown escapa o texto (SSD 6.4). |
 | V6 Criptografia armazenada | Delegado | Banco e armazenamento de objetos (SAD 7.10). |
@@ -101,7 +101,7 @@ Cada lacuna é uma issue no Backlog. As que já tinham issue apontam para ela.
 | S-01 | Assinatura das imagens e SBOM publicado junto da imagem | SSDF PS.2 e PS.3; CSF GV.SC | #107 |
 | ~~S-02~~ | ~~Cabeçalhos de segurança HTTP~~: resolvido na #108. A API envia CSP `default-src 'none'`; o nginx do SPA, CSP sem script embutido (`script-src 'self'`) e com `style-src 'unsafe-inline'`, porque o Angular injeta os estilos dos componentes. Os dois enviam `frame-ancestors 'none'`, `X-Frame-Options`, `nosniff`, `Referrer-Policy` e `Permissions-Policy`. O HSTS só sai com HTTPS, e por isso passa a valer com o TLS da produção (#25) | ASVS V14.4 | #108 |
 | ~~S-03~~ | ~~Eventos de autenticação e de segurança~~: resolvido na #109 ([seção 6](#6-eventos-de-segurança)). Ficam as regras de alerta sobre a métrica e a eventual cópia dos eventos do Keycloak para a trilha, com a produção (#25) | RF-SC16, RNF-SC07; CSF DE.CM-03; SSD 10 | #109 |
-| S-04 | Capacidades de resposta a incidentes: revogar as sessões de um usuário ou de todos, e exportar a trilha de um período | CSF RS.MA-01, RS.MI-01 | #110 |
+| ~~S-04~~ | ~~Capacidades de resposta a incidentes~~: resolvido na #110 ([seção 7](#7-resposta-a-incidentes)). No servidor, o encerramento no Keycloak depende da conta de serviço do cliente, que vem com o realm de produção (#25) | CSF RS.MA-01, RS.MI-01 | #110 |
 | S-05 | Limites de taxa da API, por usuário e por origem | ASVS V11.1 e V13 | #111 |
 | — | Garantias da auditoria: gatilho de só inserção, âncoras do hash e SLA feitos na #8; falta o usuário de banco só com `INSERT` e `SELECT` | RF-SC09, RNF-SC02 | #25 |
 | — | Privacidade, dados pessoais e retenção | RF-SC14; LGPD | resolvido na #32 (REV-14), menos a retenção automática |
@@ -126,7 +126,22 @@ Decidido na #109 (S-03). Todo evento vai para o logger `aquaqe.security` (uma li
 
 **Alertas:** as regras sobre a métrica (por exemplo, rajada de `session.login_failed` ou de `auth.token_rejected`) ficam com a observabilidade da produção (#25). Os limites de taxa são a lacuna S-05 (#111).
 
-## 7. Pendências deste documento
+## 7. Resposta a incidentes
+
+Decidido na #110 (S-04). O produto dá ao administrador da plataforma, na unidade raiz, dois meios de responder a um incidente. Os dois ficam em *Administração › Pessoas e privacidade* e vão para a trilha.
+
+| Ação | Rota | Como funciona | Na trilha |
+|---|---|---|---|
+| Encerrar as sessões de uma pessoa | `POST /api/v1/admin/people/{id}/sessions/revoke` | Grava um marco de revogação da conta. A sessão do navegador e o token Bearer autenticados antes dele (pelo `iat` do token) respondem 401 `SESSION_REVOKED` na próxima requisição, em qualquer réplica e depois de reiniciar. A aplicação pede ao Keycloak que encerre as sessões da pessoa, para ela ter de digitar a senha de novo. | `session.revoked`: autor é o administrador, alvo `PERSON`, `after.idp` |
+| Encerrar todas as sessões | `POST /api/v1/admin/sessions/revoke` | O mesmo, com um marco para todas as contas, inclusive a de quem pediu; no Keycloak, `logout-all` do realm. | `session.revoked_all`: alvo `SESSION`, `after.idp` |
+| Exportar a trilha de um período | `GET /api/v1/audit-events/export?from&to` | Arquivo JSON com o trecho contíguo da trilha (do primeiro registro com `occurredAt >= from` ao último com `occurredAt < to`, pela sequência), com `prevHash` e `hash` de cada registro, as âncoras do trecho, a regra do hash e a verificação do trecho e da trilha inteira. Até 100 mil registros por exportação (422 `EXPORT_TOO_LARGE`). | `audit.exported`: alvo `AUDIT_TRAIL`, `after` com o período e as sequências |
+
+- **Resultado no Keycloak (`idp`):** `REVOKED`; `FAILED`, quando o Keycloak não responde (a revogação na aplicação vale do mesmo jeito, e a tela avisa para encerrar pelo console); ou `NOT_APPLICABLE`, no modo dev sem senha. A chamada usa a conta de serviço do cliente `aquaqe-web` (papel `realm-management/manage-users`), com o mesmo secret do login; não há segredo novo.
+- **Conferir a exportação fora do sistema:** o primeiro `prevHash` do trecho é o `hash` do registro anterior a ele (ou 64 zeros no início da trilha); cada `hash` é o SHA-256 da regra descrita em `hashAlgorithm`, e as âncoras do trecho podem ser comparadas com as do log (`aquaqe.audit.anchor`).
+- **Log e métrica:** `session.revoked` e `session.revoked_all` (`success`) e, a cada requisição recusada por revogação, `auth.session_revoked` (`failure`).
+- **Fica com a operação:** o plano de resposta a incidentes (quem decide, a quem avisar) e, num realm que já existe, ligar a conta de serviço do cliente pelo console ([OPERACAO](OPERACAO.md)).
+
+## 8. Pendências deste documento
 
 - **Perfil CSF da operação SaaS dedicada:** antes do lançamento SaaS, com os resultados da organização (GV, RS e RC do lado do fornecedor).
 - **Modelo de ameaças** dos fluxos críticos (ASVS V1.1).

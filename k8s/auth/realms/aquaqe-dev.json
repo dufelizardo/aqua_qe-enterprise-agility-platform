@@ -82,7 +82,18 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
-      "serviceAccountsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "kc-admin-api"
+      ],
       "frontchannelLogout": true,
       "redirectUris": [
         "${AQUAQE_DEV_URL}/*"
@@ -107,6 +118,16 @@
     }
   ],
   "users": [
+    {
+      "username": "service-account-aquaqe-web",
+      "enabled": true,
+      "serviceAccountClientId": "aquaqe-web",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users"
+        ]
+      }
+    },
     {
       "username": "robot.admin",
       "enabled": true,

@@ -18,3 +18,5 @@ ${admin_workflow_status}    Em Triagem UI
 ${admin_workflow_key}       EM_TRIAGEM_UI
 ${admin_workflow_from}      BACKLOG
 ${admin_people_search}      robot.qa
+# #110: a persona que tem as sessões encerradas pela tela
+${admin_incident_search}    robot.bo

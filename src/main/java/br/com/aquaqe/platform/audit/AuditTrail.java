@@ -75,17 +75,7 @@ class AuditTrail implements EventConsumer {
 	 * quebrado), se houver (SSD 3.10).
 	 */
 	Verification verify() {
-		List<Stored> rows = jdbc.sql("""
-				select sequence, event_id, occurred_at, actor_id, action, target_type, target_id, target_key,
-				       before::text as before, after::text as after, correlation_id, prev_hash, hash
-				  from audit.audit_event order by sequence
-				""")
-			.query((rs, n) -> new Stored(rs.getLong("sequence"), new Record(rs.getObject("event_id", UUID.class),
-				rs.getObject("occurred_at", OffsetDateTime.class).toInstant(), rs.getObject("actor_id", UUID.class),
-				rs.getString("action"), rs.getString("target_type"), rs.getObject("target_id", UUID.class),
-				rs.getString("target_key"), map(rs.getString("before")), map(rs.getString("after")),
-				rs.getString("correlation_id")), rs.getString("prev_hash"), rs.getString("hash")))
-			.list();
+		List<Stored> rows = load(null, null);
 		// Âncoras (#8): o hash guardado em cada âncora tem de ser o do registro daquela sequência.
 		List<Anchor> anchors = anchors();
 		Map<Long, String> hashes = new java.util.HashMap<>();
@@ -100,6 +90,64 @@ class AuditTrail implements EventConsumer {
 			expectedPrev = row.hash();
 		}
 		return new Verification(anchorMismatch == null, rows.size(), null, anchors.size(), anchorMismatch);
+	}
+
+	/** Limite de registros numa exportação: acima dele, pede um período menor. */
+	static final int EXPORT_LIMIT = 100_000;
+
+	/**
+	 * Trecho contíguo da trilha para exportar (#110): do primeiro registro com {@code occurredAt >= from} ao último com
+	 * {@code occurredAt < to}, pela sequência, para a cadeia poder ser conferida fora do sistema a partir do
+	 * {@code prevHash} do primeiro. Traz a verificação do trecho (elos e hashes) e as âncoras dentro dele.
+	 */
+	Segment segment(Instant from, Instant to) {
+		Long first = jdbc.sql("select min(sequence) from audit.audit_event where occurred_at >= :from")
+			.param("from", java.sql.Timestamp.from(from)).query(Long.class).optional().orElse(null);
+		Long last = jdbc.sql("select max(sequence) from audit.audit_event where occurred_at < :to")
+			.param("to", java.sql.Timestamp.from(to)).query(Long.class).optional().orElse(null);
+		if (first == null || last == null || first > last) {
+			return new Segment(null, null, List.of(), List.of(), new SegmentCheck(true, 0, null));
+		}
+		if (last - first + 1 > EXPORT_LIMIT) {
+			throw new SegmentTooLarge(last - first + 1);
+		}
+		List<Stored> rows = load(first, last);
+		String expectedPrev = jdbc.sql("select hash from audit.audit_event where sequence < :first order by sequence desc limit 1")
+			.param("first", first).query(String.class).optional().orElse(GENESIS);
+		Long inconsistent = null;
+		for (Stored row : rows) {
+			if (!row.prevHash().equals(expectedPrev) || !row.hash().equals(hash(row.prevHash(), row.record()))) {
+				inconsistent = row.sequence();
+				break;
+			}
+			expectedPrev = row.hash();
+		}
+		long firstSeq = first;
+		long lastSeq = last;
+		List<Anchor> anchors = anchors().stream().filter(a -> a.sequence() >= firstSeq && a.sequence() <= lastSeq).toList();
+		List<Exported> items = rows.stream().map(row -> new Exported(row.sequence(), row.record().eventId(),
+			row.record().occurredAt(), row.record().actorId(), row.record().action(), row.record().targetType(),
+			row.record().targetId(), row.record().targetKey(), row.record().before(), row.record().after(),
+			row.record().correlationId(), row.prevHash(), row.hash())).toList();
+		return new Segment(first, last, items, anchors, new SegmentCheck(inconsistent == null, rows.size(), inconsistent));
+	}
+
+	private List<Stored> load(Long first, Long last) {
+		return jdbc.sql("""
+				select sequence, event_id, occurred_at, actor_id, action, target_type, target_id, target_key,
+				       before::text as before, after::text as after, correlation_id, prev_hash, hash
+				  from audit.audit_event
+				 where (cast(:first as bigint) is null or sequence >= cast(:first as bigint))
+				   and (cast(:last as bigint) is null or sequence <= cast(:last as bigint))
+				 order by sequence
+				""")
+			.param("first", first).param("last", last)
+			.query((rs, n) -> new Stored(rs.getLong("sequence"), new Record(rs.getObject("event_id", UUID.class),
+				rs.getObject("occurred_at", OffsetDateTime.class).toInstant(), rs.getObject("actor_id", UUID.class),
+				rs.getString("action"), rs.getString("target_type"), rs.getObject("target_id", UUID.class),
+				rs.getString("target_key"), map(rs.getString("before")), map(rs.getString("after")),
+				rs.getString("correlation_id")), rs.getString("prev_hash"), rs.getString("hash")))
+			.list();
 	}
 
 	/** Âncoras gravadas, das mais antigas. */
@@ -187,5 +235,29 @@ class AuditTrail implements EventConsumer {
 	}
 
 	record Anchor(long sequence, String hash, Instant anchoredAt) {
+	}
+
+	/** Trecho exportado; {@code firstSequence} e {@code lastSequence} nulos quando o período não tem registros. */
+	record Segment(Long firstSequence, Long lastSequence, List<Exported> items, List<Anchor> anchors,
+			SegmentCheck verification) {
+	}
+
+	/** Verificação do trecho: elos com o registro anterior ao trecho e hashes recalculados. */
+	record SegmentCheck(boolean valid, int checked, Long firstInconsistent) {
+	}
+
+	/** Registro como gravado, com os campos que entram no hash, para conferir fora do sistema. */
+	record Exported(long sequence, UUID eventId, Instant occurredAt, UUID actorId, String action, String targetType,
+			UUID targetId, String targetKey, Map<String, Object> before, Map<String, Object> after, String correlationId,
+			String prevHash, String hash) {
+	}
+
+	static final class SegmentTooLarge extends RuntimeException {
+		final long size;
+
+		SegmentTooLarge(long size) {
+			super("trecho com " + size + " registros");
+			this.size = size;
+		}
 	}
 }

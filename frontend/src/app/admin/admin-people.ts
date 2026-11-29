@@ -1,10 +1,17 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
 
 import { messageOf, toApiError } from '../core/api-error';
-import { PeopleService, PersonAccount, confirmsName, personalDataUrl } from './people.service';
+import {
+  PeopleService,
+  PersonAccount,
+  auditExportUrl,
+  confirmsName,
+  personalDataUrl,
+  revocationMessage,
+} from './people.service';
 
 /**
  * Administração › Pessoas e privacidade (#32; REV-14; UX/UI 7.10): achar uma pessoa, baixar os dados dela em JSON e
@@ -27,8 +34,8 @@ import { PeopleService, PersonAccount, confirmsName, personalDataUrl } from './p
       </nav>
       <h1 data-testid="page-title">Pessoas e privacidade</h1>
       <p class="lead">
-        Os dados de cada pessoa, para atender a um pedido dela, e a anonimização de quem saiu da organização. As duas
-        ações ficam na trilha de auditoria.
+        Os dados de cada pessoa, para atender a um pedido dela, a anonimização de quem saiu da organização e o
+        encerramento das sessões. Todas as ações ficam na trilha de auditoria.
       </p>
     </header>
 
@@ -48,6 +55,9 @@ import { PeopleService, PersonAccount, confirmsName, personalDataUrl } from './p
 
       @if (error()) {
         <p class="error" role="alert" data-testid="people-error">{{ error() }}</p>
+      }
+      @if (notice()) {
+        <p class="notice" role="status" data-testid="people-notice">{{ notice() }}</p>
       }
       @if (people() === null) {
         <p class="muted">Busque pelo nome, pelo usuário ou pelo e-mail.</p>
@@ -75,12 +85,39 @@ import { PeopleService, PersonAccount, confirmsName, personalDataUrl } from './p
                 <td class="actions">
                   <a class="btn" [href]="dataUrl(person.id)" download data-testid="people-export">Baixar dados</a>
                   @if (!person.anonymized) {
+                    <button type="button" class="btn" (click)="askRevoke(person)" data-testid="people-revoke">
+                      Encerrar sessões
+                    </button>
                     <button type="button" class="btn subtle" (click)="ask(person)" data-testid="people-anonymize">
                       Anonimizar
                     </button>
                   }
                 </td>
               </tr>
+              @if (revoking()?.id === person.id) {
+                <tr class="confirm-row">
+                  <td colspan="4">
+                    <div class="confirm" data-testid="people-revoke-form">
+                      <p>
+                        {{ person.name }} sai de todos os navegadores e integrações, aqui e no Keycloak, e precisa entrar
+                        de novo. Use quando a conta pode ter sido usada por outra pessoa.
+                      </p>
+                      <div class="row">
+                        <button
+                          type="button"
+                          class="btn danger"
+                          [disabled]="busy()"
+                          (click)="revoke(person)"
+                          data-testid="people-revoke-confirm"
+                        >
+                          Encerrar sessões
+                        </button>
+                        <button type="button" class="btn" (click)="revoking.set(null)">Cancelar</button>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              }
               @if (confirming()?.id === person.id) {
                 <tr class="confirm-row">
                   <td colspan="4">
@@ -119,9 +156,54 @@ import { PeopleService, PersonAccount, confirmsName, personalDataUrl } from './p
         </table>
       }
     </section>
+
+    <section class="card incident" aria-labelledby="incident-title">
+      <h2 id="incident-title">Resposta a incidentes</h2>
+      <p class="muted">
+        Para um incidente de segurança: baixe a trilha de auditoria de um período, com a verificação da cadeia de hash, e
+        encerre as sessões de todos. As duas ações ficam na trilha.
+      </p>
+      <div class="search">
+        <label class="field">
+          De
+          <input type="date" [value]="exportFrom()" (input)="exportFrom.set(value($event))" data-testid="audit-export-from" />
+        </label>
+        <label class="field">
+          Até (inclusive)
+          <input type="date" [value]="exportTo()" (input)="exportTo.set(value($event))" data-testid="audit-export-to" />
+        </label>
+        @if (exportUrl(); as url) {
+          <a class="btn" [href]="url" download data-testid="audit-export">Baixar trilha</a>
+        }
+      </div>
+      <div class="row">
+        @if (confirmingAll()) {
+          <p class="warn" data-testid="sessions-revoke-all-form">
+            Todos saem, inclusive você, aqui e no Keycloak, e precisam entrar de novo.
+          </p>
+          <button
+            type="button"
+            class="btn danger"
+            [disabled]="busy()"
+            (click)="revokeAll()"
+            data-testid="sessions-revoke-all-confirm"
+          >
+            Encerrar todas
+          </button>
+          <button type="button" class="btn" (click)="confirmingAll.set(false)">Cancelar</button>
+        } @else {
+          <button type="button" class="btn subtle" (click)="confirmingAll.set(true)" data-testid="sessions-revoke-all">
+            Encerrar todas as sessões
+          </button>
+        }
+      </div>
+    </section>
   `,
   styles: `
     .page-header { margin-bottom: 16px; }
+    .incident { margin-top: 16px; }
+    .incident h2 { margin: 0 0 4px; font-size: 18px; }
+    .warn { margin: 0; align-self: center; color: var(--danger); font-size: 13px; }
     .eyebrow { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--text-secondary); }
     h1 { margin: 4px 0; font-size: 30px; font-weight: 800; }
     .lead { margin: 0; color: var(--text-secondary); max-width: 760px; }
@@ -143,6 +225,7 @@ import { PeopleService, PersonAccount, confirmsName, personalDataUrl } from './p
     .btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
     .muted { color: var(--text-secondary); font-size: 13px; }
     .error { color: var(--danger); }
+    .notice { margin: 8px 0 0; padding: 6px 10px; border-radius: 6px; background: var(--surface-muted); }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
     @media (max-width: 700px) { .people thead { display: none; } .people td { display: block; border: 0; padding: 4px 0; } .people tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--border); } .actions { text-align: left; } }
   `,
@@ -157,6 +240,13 @@ export class AdminPeople {
   protected readonly busy = signal(false);
   protected readonly confirming = signal<PersonAccount | null>(null);
   protected readonly typed = signal('');
+  protected readonly revoking = signal<PersonAccount | null>(null);
+  /** Resultado do encerramento de sessões, fixo na tela até a próxima ação (#110). */
+  protected readonly notice = signal<string | null>(null);
+  protected readonly confirmingAll = signal(false);
+  protected readonly exportFrom = signal('');
+  protected readonly exportTo = signal('');
+  protected readonly exportUrl = computed(() => auditExportUrl(this.exportFrom(), this.exportTo()));
 
   protected value(event: Event): string {
     return (event.target as HTMLInputElement).value;
@@ -175,6 +265,7 @@ export class AdminPeople {
     this.busy.set(true);
     this.error.set(null);
     this.confirming.set(null);
+    this.notice.set(null);
     try {
       this.people.set(await this.api.search(this.query().trim()));
     } catch (err) {
@@ -186,7 +277,41 @@ export class AdminPeople {
 
   protected ask(person: PersonAccount): void {
     this.typed.set('');
+    this.revoking.set(null);
     this.confirming.set(person);
+  }
+
+  protected askRevoke(person: PersonAccount): void {
+    this.confirming.set(null);
+    this.revoking.set(person);
+  }
+
+  protected async revoke(person: PersonAccount): Promise<void> {
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const result = await this.api.revokeSessions(person.id);
+      this.revoking.set(null);
+      this.notice.set(`${person.name}: ${revocationMessage(result, false)}`);
+    } catch (err) {
+      this.error.set(messageOf(toApiError(err)));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async revokeAll(): Promise<void> {
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const result = await this.api.revokeAllSessions();
+      this.confirmingAll.set(false);
+      this.notice.set(revocationMessage(result, true));
+    } catch (err) {
+      this.error.set(messageOf(toApiError(err)));
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected async anonymize(event: Event, person: PersonAccount): Promise<void> {

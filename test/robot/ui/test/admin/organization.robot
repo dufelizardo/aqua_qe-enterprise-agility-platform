@@ -53,3 +53,8 @@ CT-007 - REV-14: Validate Admin - pessoas e privacidade, baixar dados e confirma
     [Documentation]    #32: o administrador baixa os dados da pessoa em JSON; "Anonimizar" só libera com o nome digitado.
     [Tags]    UI    Admin    Privacy    REV-14
     ADMIN PEOPLE - EXPORTAR E CONFIRMAR ANONIMIZACAO    ${admin_username}    ${admin_display_name}    ${admin_people_search}
+
+CT-008 - S-04: Validate Admin - resposta a incidentes, encerrar sessões e baixar a trilha
+    [Documentation]    #110: o administrador encerra as sessões de uma pessoa e baixa a trilha de hoje, com a verificação.
+    [Tags]    UI    Admin    IncidentResponse    S-04
+    ADMIN PEOPLE - RESPOSTA A INCIDENTES    ${admin_username}    ${admin_display_name}    ${admin_incident_search}

@@ -17,7 +17,7 @@ class AuthModeSafetyCheckTests {
 		List.of(new DevPersona("robot.pm", "Paula Produto", "robot.pm@aquaqe.local", "PRODUCT_MANAGER"));
 
 	private static AuthProperties props(AuthMode mode, List<DevPersona> personas) {
-		return new AuthProperties("http://kc", "http://kc", "aquaqe-dev", "aquaqe-web", mode, personas);
+		return new AuthProperties("http://kc", "http://kc", "aquaqe-dev", "aquaqe-web", mode, personas, true);
 	}
 
 	@Test
