@@ -16,8 +16,18 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RestControllerAdvice
 class ApiExceptionHandler {
 
+	private final SecurityLog security;
+
+	ApiExceptionHandler(SecurityLog security) {
+		this.security = security;
+	}
+
 	@ExceptionHandler(ApiException.class)
 	ResponseEntity<ProblemDetail> api(ApiException ex) {
+		// Acesso recusado vai para o log de segurança e para a métrica, não para a trilha (#109).
+		if (ex.status() == HttpStatus.FORBIDDEN) {
+			security.record("access.denied", SecurityLog.Outcome.DENIED, java.util.Map.of("code", ex.code()));
+		}
 		ResponseEntity<ProblemDetail> response = problem(ex.status(), ex.code(), ex.getMessage(), ex.errors());
 		ex.properties().forEach(response.getBody()::setProperty);
 		return response;

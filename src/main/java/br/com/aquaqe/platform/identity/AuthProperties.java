@@ -14,6 +14,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param clientId    cliente OIDC da aplicação web (fluxo BFF)
  * @param mode        {@code oidc} (login real) ou {@code dev-persona} (sem senha, só fora de produção)
  * @param devPersonas personas disponíveis no modo {@code dev-persona}; a primeira é a padrão
+ * @param idpRevocation encerra também as sessões no Keycloak ao revogar (#110), pela conta de serviço do cliente
  */
 @ConfigurationProperties("aquaqe.auth")
 public record AuthProperties(
@@ -22,7 +23,12 @@ public record AuthProperties(
 	String realm,
 	String clientId,
 	@DefaultValue("oidc") AuthMode mode,
-	@DefaultValue List<DevPersona> devPersonas) {
+	@DefaultValue List<DevPersona> devPersonas,
+	@DefaultValue("true") boolean idpRevocation) {
+
+	String realmInternalUrl() {
+		return internalUrl + "/realms/" + realm;
+	}
 
 	String realmPublicUrl() {
 		return publicUrl + "/realms/" + realm;

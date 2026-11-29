@@ -26,9 +26,11 @@ import jakarta.servlet.http.HttpServletRequest;
 class DevPersonaController {
 
 	private final AuthProperties auth;
+	private final SessionEvents sessions;
 
-	DevPersonaController(AuthProperties auth) {
+	DevPersonaController(AuthProperties auth, SessionEvents sessions) {
 		this.auth = auth;
+		this.sessions = sessions;
 	}
 
 	@GetMapping("/personas")
@@ -38,10 +40,14 @@ class DevPersonaController {
 
 	@PutMapping("/persona")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void choose(@RequestBody ChoosePersona body, HttpServletRequest request) {
+	void choose(@RequestBody ChoosePersona body, HttpServletRequest request, Authentication authentication) {
 		DevPersona persona = DevPersonaFilter.find(auth, body.username())
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Persona desconhecida: " + body.username()));
 		request.getSession(true).setAttribute(DevPersonaFilter.SESSION_ATTRIBUTE, persona.username());
+		// Nova autenticação: vale a partir de agora para a revogação de sessões (#110).
+		request.getSession().setAttribute(SessionRevocationFilter.AUTHENTICATED_AT, java.time.Instant.now());
+		// Na trilha (#109), com a persona de antes como autora.
+		sessions.personaChanged(authentication == null ? null : authentication.getName(), persona.username());
 	}
 
 	record PersonasResponse(String current, List<DevPersona> personas) {

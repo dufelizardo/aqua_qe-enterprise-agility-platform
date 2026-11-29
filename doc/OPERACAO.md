@@ -87,6 +87,7 @@ feature/* ──PR──▶ developer ──(pipeline verde)──▶ PR automá
 | Momento | O que roda |
 |---|---|
 | Push na `developer` e qualquer PR | `pipeline.yml`: backend (JUnit, Testcontainers, Spring Modulith), frontend (build e testes), Robot `--dryrun`, CodeQL. |
+| Push na `developer` ou na `main` e qualquer PR | `supply-chain.yml` (#18): SBOM CycloneDX do repositório e das duas imagens (artefatos de 90 dias) e varredura com o Trivy. Bloqueia com vulnerabilidade CRITICAL que tem correção; as HIGH vão para o Code Scanning ([SECURITY, seção 4](SECURITY.md#4-processo-de-entrega-ssdf)). |
 | Push na `developer` | `publish-image.yml`: imagens no ghcr.io e SHA gravado em `k8s/apps/overlays/dev`; o ArgoCD atualiza o dev. |
 | Pipeline verde num push da `developer` | `promote.yml`: abre o PR `developer` → `main`, ou reaproveita o que já está aberto. |
 | PR `developer` → `main` | `pipeline.yml` com a aceitação Robot (API e interface) contra a pilha do `compose.yaml`; `auto-merge.yml` faz o merge quando `backend`, `frontend`, `robot-dryrun` e `acceptance` passam. Se algum falhar, o PR fica aberto e nada vai para a prod. |
@@ -201,3 +202,23 @@ bash test/robot/run_tests.sh ui           # interface (rfbrowser init chromium u
 ```
 
 A primeira subida do Keycloak leva alguns minutos. Os testes unitários do frontend (`ng test`) rodam no CI e em Linux; nesta máquina Windows o Vitest não inicia o processo de teste a tempo.
+
+## Auditoria (#8)
+
+- **Atraso:** `GET /api/v1/audit-events/status` (administrador) e o componente `audit` de `/actuator/health`, que passa a `DELAYED` com mais de 5 minutos de atraso. As sondas de prontidão e de vida não usam esse componente.
+- **Fila de falhas:** `GET /api/v1/admin/event-failures` lista os eventos que um consumidor que não é a auditoria não conseguiu processar em 5 tentativas; `POST /api/v1/admin/event-failures/{id}/retry` reprocessa.
+- **Âncoras:** guarde fora do servidor as linhas `audit_anchor sequence=… hash=…` do logger `aquaqe.audit.anchor` (a cada hora). Para conferir, compare com `GET /api/v1/audit-events/anchors` e rode `GET /api/v1/audit-events/verification`.
+- **Variáveis:** `AQUAQE_EVENTS_LAG_ALERT` (padrão `PT5M`), `AQUAQE_EVENTS_MAX_ATTEMPTS` (5), `AQUAQE_AUDIT_ANCHOR_INTERVAL` (`PT1H`), `AQUAQE_AUDIT_ANCHOR_ENABLED` (`true`).
+
+## Eventos de segurança (#109)
+
+- **Log:** as linhas `security_event type=… outcome=…` do logger `aquaqe.security` trazem login, falha no retorno do login, logout, troca de persona, token recusado e acesso negado, com usuário, IP, caminho e `correlationId`. Guarde-as junto com as âncoras da auditoria. Catálogo em [SECURITY, seção 6](SECURITY.md#6-eventos-de-segurança).
+- **Trilha:** os eventos `session.*` aparecem em `GET /api/v1/audit-events?action=session.login` (ou `session.logout`, `session.login_failed`, `session.login_refused`, `session.persona_changed`).
+- **Métrica:** `aquaqe.security.events`, por `type` e `outcome`. As regras de alerta entram com a observabilidade da produção (#25).
+- **Keycloak:** os realms novos já sobem com os eventos de login e de administração ligados (90 dias). Num realm que já existe, ligue no console: *Realm settings → Events → User events settings* (salvar eventos, expiração de 90 dias) e *Admin events settings*. Consulte em *Events*.
+
+## Resposta a incidentes (#110)
+
+- **Encerrar sessões:** em *Administração › Pessoas e privacidade*, **Encerrar sessões** na linha da pessoa, ou **Encerrar todas as sessões** no card *Resposta a incidentes* (todos saem, inclusive você). Pela API: `POST /api/v1/admin/people/{id}/sessions/revoke` e `POST /api/v1/admin/sessions/revoke`. Vale na próxima requisição de cada sessão ou token.
+- **Keycloak:** a aplicação encerra as sessões no realm pela conta de serviço do cliente `aquaqe-web`, com o mesmo secret do login. Os realms novos já sobem com ela. Num realm que já existe, ligue no console: em *Clients → aquaqe-web → Settings → Capability config*, ligue *Service accounts roles*; na aba *Service accounts roles*, atribua `realm-management` → `manage-users`; na aba *Client scopes*, adicione `kc-admin-api` como *Optional* (o Keycloak 26 exige no token a audiência da API de administração). Se o resultado vier `idp = FAILED`, encerre pelo console: *Users → pessoa → Sessions → Sign out* (ou *Sessions → Sign out all active sessions*). Para desligar a chamada: `AQUAQE_AUTH_IDP_REVOCATION=false`.
+- **Exportar a trilha:** **Baixar trilha** no mesmo card, com o período, ou `GET /api/v1/audit-events/export?from=…&to=…` (ISO-8601). O arquivo traz os hashes, as âncoras do trecho e a verificação; guarde-o com as linhas `audit_anchor` do log. Até 100 mil registros por arquivo.
